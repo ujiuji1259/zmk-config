@@ -1,0 +1,5 @@
+description: romaji-guard (かな/英数の自動切り替え) のオン/オフを切り替える
+
+compatible: "zmk,behavior-romaji-guard-toggle"
+
+include: zero_param.yaml

@@ -21,3 +21,7 @@
 include:
   - board: glove80_lh
   - board: glove80_rh
+  # かな/英数の自動切り替え (romaji-guard) 入りの左手側。右手側は通常版をそのまま使う
+  - board: glove80_lh
+    cmake-args: -DCONFIG_ZMK_ROMAJI_GUARD=y
+    artifact-name: glove80_lh_romaji_guard
