@@ -36,9 +36,12 @@ jobs:
       - name: check listener order
         working-directory: ws
         run: |
-          order=$(grep -A2 '^ \.event_subscription' build/zephyr/zephyr.map | grep -oE '[a-z_]+\.c\.obj' | uniq)
-          echo "$order"
-          rg=$(echo "$order" | grep -n '^romaji_guard\.c\.obj$' | cut -d: -f1)
-          hid=$(echo "$order" | grep -n '^hid_listener\.c\.obj$' | cut -d: -f1)
+          elf=$(ls build/zephyr/*.elf | grep -v _pre | head -1)
+          nm=$(ls /opt/zephyr-sdk*/arm-zephyr-eabi/bin/arm-zephyr-eabi-nm 2>/dev/null | head -1)
+          # zmk_event_sub_<listener><event> のアドレス順 = 呼ばれる順
+          subs=$(${nm:-nm} -n "$elf" | grep -E 'zmk_event_sub_.*zmk_keycode_state_changed$' | awk '{print $3}')
+          echo "$subs"
+          rg=$(echo "$subs" | grep -n 'zmk_event_sub_romaji_guard' | cut -d: -f1)
+          hid=$(echo "$subs" | grep -n 'zmk_event_sub_hid_listener' | cut -d: -f1)
           echo "romaji_guard=$rg hid_listener=$hid"
           test -n "$rg" && test -n "$hid" && test "$rg" -lt "$hid"
