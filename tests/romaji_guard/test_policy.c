@@ -98,7 +98,12 @@ int main(void) {
     expect("}abc Reactde", "}abc React[かな]de");
     /* Enter の後も文脈がリセットされる */
     expect("Docker\nkonnichiha", "[英数]Docker|[かな]konnichiha");
-    /* 32 イベントを超えて預けない (長い入力でも順番が崩れない) */
+    /* 辞書の英単語は、ローマ字としても読める綴りでも英語にする (単語を打ち切るまで確定を待つ) */
+    expect("kubernetesnokurasuta", "[英数]kubernetes[かな]nokurasuta");
+    expect("pytorchdegakusyuusuru", "[英数]pytorch[かな]degakusyuusuru");
+    /* 辞書の単語の頭と同じ綴りの日本語は日本語のまま */
+    expect("kubetsusuru", "[かな]kubetsusuru");
+    /* 預けられる数を超えても順番が崩れない */
     expect("watashinonamaehayamadatarouDesuyoroshikuonegaishimasu",
            "[かな]watashinonamaehayamadatarou[英数]Desu[かな]yoroshikuonegaishimasu");
 

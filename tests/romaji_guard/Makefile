@@ -7,10 +7,10 @@ test: test_hmm test_policy
 	./test_hmm
 	./test_policy
 
-test_hmm: test_hmm.c $(SRC)/rg_hmm.c $(SRC)/rg_model_data.c
+test_hmm: test_hmm.c $(SRC)/rg_hmm.c $(SRC)/rg_model_data.c $(SRC)/rg_dict_data.c
 	$(CC) $(CFLAGS) -o $@ $^
 
-test_policy: test_policy.c $(SRC)/rg_policy.c $(SRC)/rg_hmm.c $(SRC)/rg_model_data.c
+test_policy: test_policy.c $(SRC)/rg_policy.c $(SRC)/rg_hmm.c $(SRC)/rg_model_data.c $(SRC)/rg_dict_data.c
 	$(CC) $(CFLAGS) -o $@ $^
 
 clean:

@@ -36,15 +36,15 @@ int main(void) {
 
         rg_decoder_init(&d, 3, 48);
         char *p = got;
-        uint8_t out[8];
+        uint8_t out[RG_WINDOW];
         for (const char *c = input; *c; c++) {
             uint8_t sym = *c == '-' ? 27 : (uint8_t)(tolower((unsigned char)*c) - 'a' + 1);
-            int n = rg_decoder_push(&d, sym, isupper((unsigned char)*c), out, 8);
+            int n = rg_decoder_push(&d, sym, isupper((unsigned char)*c), out, RG_WINDOW);
             labels_to_str(out, n, p);
             p += strlen(p);
             *p++ = '/';
         }
-        int n = rg_decoder_flush(&d, out, 8);
+        int n = rg_decoder_flush(&d, out, RG_WINDOW);
         labels_to_str(out, n, p);
 
         cases++;
