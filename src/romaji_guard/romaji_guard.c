@@ -31,6 +31,9 @@ LOG_MODULE_REGISTER(romaji_guard, CONFIG_ZMK_LOG_LEVEL);
 /* rg_policy に預けた順に、実際のイベントのコピーを持つ */
 static struct zmk_keycode_state_changed_event held[RG_QUEUE_LEN];
 static uint8_t held_head, held_len;
+/* held[i] の押下に紐付けた離上。押下を流したらすぐ続けて流す */
+static struct zmk_keycode_state_changed_event released[RG_QUEUE_LEN];
+static bool has_release[RG_QUEUE_LEN];
 
 static struct rg_policy policy;
 static bool enabled = IS_ENABLED(CONFIG_ZMK_ROMAJI_GUARD_ENABLED_AT_BOOT);
@@ -58,10 +61,16 @@ static void on_emit(void *ctx, enum rg_op op) {
             LOG_ERR("nothing to release");
             return;
         }
-        struct zmk_keycode_state_changed_event ev = held[held_head];
+        uint8_t i = held_head;
+        struct zmk_keycode_state_changed_event ev = held[i];
+        bool rel = has_release[i];
+        has_release[i] = false;
         held_head = (held_head + 1) % RG_QUEUE_LEN;
         held_len--;
         ZMK_EVENT_RELEASE(ev);
+        if (rel) {
+            ZMK_EVENT_RELEASE(released[i]);
+        }
         break;
     }
     case RG_OP_TAP_KANA:
@@ -108,15 +117,17 @@ static bool is_boundary_key(uint32_t kc) {
     }
 }
 
-/* 押下をまだ預かっているキーか */
-static bool press_held(const struct zmk_keycode_state_changed *ev) {
-    for (uint8_t i = 0; i < held_len; i++) {
-        const struct zmk_keycode_state_changed *h = &held[(held_head + i) % RG_QUEUE_LEN].data;
-        if (h->state && h->usage_page == ev->usage_page && h->keycode == ev->keycode) {
-            return true;
+/* 押下をまだ預かっていて、離上がまだ紐付いていないキーの位置 (無ければ -1) */
+static int find_held_press(const struct zmk_keycode_state_changed *ev) {
+    for (uint8_t k = 0; k < held_len; k++) {
+        uint8_t i = (held_head + k) % RG_QUEUE_LEN;
+        const struct zmk_keycode_state_changed *h = &held[i].data;
+        if (h->state && !has_release[i] && h->usage_page == ev->usage_page &&
+            h->keycode == ev->keycode) {
+            return i;
         }
     }
-    return false;
+    return -1;
 }
 
 static enum rg_ev_kind classify(const struct zmk_keycode_state_changed *ev, uint8_t *sym,
@@ -158,8 +169,7 @@ static enum rg_ev_kind classify(const struct zmk_keycode_state_changed *ev, uint
 
 static int romaji_guard_listener(const zmk_event_t *eh) {
     struct zmk_keycode_state_changed *ev = as_zmk_keycode_state_changed(eh);
-    if (ev == NULL || injecting || busy || !enabled || !order_ok ||
-        !rg_policy_has_room(&policy)) {
+    if (ev == NULL || injecting || busy || !enabled || !order_ok) {
         return ZMK_EV_EVENT_BUBBLE;
     }
 
@@ -167,9 +177,20 @@ static int romaji_guard_listener(const zmk_event_t *eh) {
     bool upper = false;
     enum rg_ev_kind kind = classify(ev, &sym, &upper);
 
-    if (!ev->state && !press_held(ev)) {
-        /* 押下をもう流したキーの離上は待たせない。判定待ちの後ろに並べると、ホストからは
-         * 押しっぱなしに見えてキーリピートが起きる (hoge と打つと h が連打される) */
+    if (!ev->state && !is_mod(ev->usage_page, ev->keycode)) {
+        /* 離上は判定待ちの後ろに並べない。並べると押下だけ先に流れ、ホストからは押しっぱなしに
+         * 見えてキーリピートが起きる (hoge と打つと h が連打される)。押下をもう流したキーなら
+         * そのまま通し、まだ預かっているなら押下に紐付けて、押下を流した直後に流す。
+         * 修飾キーの離上は前後の打鍵との順序に意味があるので、ほかと同じく列に並べる */
+        int i = find_held_press(ev);
+        if (i < 0) {
+            return ZMK_EV_EVENT_BUBBLE;
+        }
+        released[i] = copy_raised_zmk_keycode_state_changed(ev);
+        has_release[i] = true;
+        return ZMK_EV_EVENT_CAPTURED;
+    }
+    if (!rg_policy_has_room(&policy)) {
         return ZMK_EV_EVENT_BUBBLE;
     }
 
