@@ -9,6 +9,7 @@
 #include <zephyr/init.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/settings/settings.h>
 
 #include <dt-bindings/zmk/hid_usage.h>
 #include <dt-bindings/zmk/hid_usage_pages.h>
@@ -182,6 +183,29 @@ static int romaji_guard_listener(const zmk_event_t *eh) {
 ZMK_LISTENER(romaji_guard, romaji_guard_listener);
 ZMK_SUBSCRIPTION(romaji_guard, zmk_keycode_state_changed);
 
+#if IS_ENABLED(CONFIG_SETTINGS)
+/* オン/オフは電源を切っても残す。連打でフラッシュを書き潰さないよう、まとめて保存する */
+static void save_enabled(struct k_work *work) {
+    ARG_UNUSED(work);
+    int err = settings_save_one("romaji_guard/enabled", &enabled, sizeof(enabled));
+    if (err < 0) {
+        LOG_ERR("failed to save romaji-guard state (%d)", err);
+    }
+}
+
+static K_WORK_DELAYABLE_DEFINE(save_work, save_enabled);
+
+static int settings_set(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg) {
+    if (settings_name_steq(name, "enabled", NULL) && len == sizeof(enabled)) {
+        int err = read_cb(cb_arg, &enabled, sizeof(enabled));
+        return err < 0 ? err : 0;
+    }
+    return -ENOENT;
+}
+
+SETTINGS_STATIC_HANDLER_DEFINE(romaji_guard, "romaji_guard", NULL, settings_set, NULL, NULL);
+#endif
+
 void romaji_guard_set_enabled(bool on) {
     if (on == enabled) {
         return;
@@ -194,6 +218,9 @@ void romaji_guard_set_enabled(bool on) {
     }
     rg_policy_forget_mode(&policy);
     enabled = on;
+#if IS_ENABLED(CONFIG_SETTINGS)
+    k_work_reschedule(&save_work, K_MSEC(CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE));
+#endif
     LOG_INF("romaji-guard %s", on ? "enabled" : "disabled");
 }
 

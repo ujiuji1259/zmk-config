@@ -5,7 +5,7 @@ config ZMK_ROMAJI_GUARD
 if ZMK_ROMAJI_GUARD
 
 config ZMK_ROMAJI_GUARD_ENABLED_AT_BOOT
-    bool "起動時にオンにする (&rg_toggle で切り替え)"
+    bool "最初の起動時にオンにする (以後は &rg で切り替えた状態を保存して引き継ぐ)"
     default y
 
 config ZMK_ROMAJI_GUARD_MAX_LAG

@@ -1,0 +1,5 @@
+description: romaji-guard (かな/英数の自動切り替え) をオン/オフする。パラメータは RG_OFF / RG_ON / RG_TOG
+
+compatible: "zmk,behavior-romaji-guard"
+
+include: one_param.yaml
