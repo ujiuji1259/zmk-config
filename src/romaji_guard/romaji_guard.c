@@ -108,6 +108,17 @@ static bool is_boundary_key(uint32_t kc) {
     }
 }
 
+/* 押下をまだ預かっているキーか */
+static bool press_held(const struct zmk_keycode_state_changed *ev) {
+    for (uint8_t i = 0; i < held_len; i++) {
+        const struct zmk_keycode_state_changed *h = &held[(held_head + i) % RG_QUEUE_LEN].data;
+        if (h->state && h->usage_page == ev->usage_page && h->keycode == ev->keycode) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static enum rg_ev_kind classify(const struct zmk_keycode_state_changed *ev, uint8_t *sym,
                                 bool *upper) {
     if (ev->usage_page != HID_USAGE_KEY) {
@@ -155,6 +166,12 @@ static int romaji_guard_listener(const zmk_event_t *eh) {
     uint8_t sym = 0;
     bool upper = false;
     enum rg_ev_kind kind = classify(ev, &sym, &upper);
+
+    if (!ev->state && !press_held(ev)) {
+        /* 押下をもう流したキーの離上は待たせない。判定待ちの後ろに並べると、ホストからは
+         * 押しっぱなしに見えてキーリピートが起きる (hoge と打つと h が連打される) */
+        return ZMK_EV_EVENT_BUBBLE;
+    }
 
     busy = true;
     if (kind == RG_EV_ALPHA) {
