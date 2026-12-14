@@ -41,6 +41,40 @@ def spans(gold, pred):
     return out
 
 
+def runs(labels):
+    """同じラベルの連続 (語のまとまり) を [start, end) で返す。"""
+    out, i = [], 0
+    while i < len(labels):
+        k = i
+        while k < len(labels) and labels[k] == labels[i]:
+            k += 1
+        out.append((i, k))
+        i = k
+    return out
+
+
+def run_fixes(gold, pred):
+    """人が直すまとまりを返す。正解の区間 (語) のうち 1 文字でも外れたものを「直す語」とし、
+    隣り合う直す語は境界をはさんで一度に直すので 1 回にまとめる。各まとまりの文字数を返す。"""
+    groups, cur = [], 0
+    for a, b in runs(gold):
+        if gold[a:b] != pred[a:b]:
+            cur += b - a
+        elif cur:
+            groups.append(cur)
+            cur = 0
+    if cur:
+        groups.append(cur)
+    return groups
+
+
+def boundary_stats(gold, pred):
+    """正解の境界を位置まで合わせて再現できた数・外した数と、正解にない余計な境界の数。"""
+    g = {i for i in range(1, len(gold)) if gold[i] != gold[i - 1]}
+    p = {i for i in range(1, len(pred)) if pred[i] != pred[i - 1]}
+    return len(g & p), len(g - p), len(p - g)
+
+
 def switches(labels, mode):
     """labels を打つのに必要な切り替えの回数と、打ち終えたときのモード。"""
     n = 0
@@ -69,6 +103,9 @@ def main():
     auto_fix, auto_keys, auto_len = Counter(), Counter(), Counter()
     kana_keys = 0
     chunks_bad = 0
+    word_fix = word_keys = 0
+    gold_runs = bad_runs = 0
+    b_ok = b_miss = b_extra = 0
     for d in test:
         mode = None  # 手動の人のモード (最初の 1 回の切り替えは数えない)
         for ch in d["chunks"]:
@@ -90,6 +127,14 @@ def main():
                 pred += dec.push(sym(c), up)
             pred += dec.flush()
             bad = spans(gold, pred)
+            groups = run_fixes(gold, pred)
+            word_fix += len(groups)
+            word_keys += sum(2 * L + 2 for L in groups)
+            rs = runs(gold)
+            gold_runs += len(rs)
+            bad_runs += sum(gold[a:b] != pred[a:b] for a, b in rs)
+            ok, miss, extra = boundary_stats(gold, pred)
+            b_ok, b_miss, b_extra = b_ok + ok, b_miss + miss, b_extra + extra
             chunks_bad += bool(bad)
             for kind, L in bad:
                 auto_fix[kind] += 1
@@ -106,6 +151,10 @@ def main():
     for kind in ("E→J", "J→E"):
         avg = auto_len[kind] / max(auto_fix[kind], 1)
         print(f"{'  うち ' + kind:16s}{per(auto_fix[kind]):>14s}{per(auto_keys[kind]):>12s}   平均 {avg:.1f} 文字")
+    print(f"{'自動 (語ごと)':16s}{per(word_fix):>14s}{per(word_keys):>12s}   外れた語と隣の外れた語をまとめて打ち直す")
+    nb = b_ok + b_miss
+    print(f"\n語 (同じラベルの連続): {per(gold_runs)} / 1000 文字, うち外れたもの {bad_runs / gold_runs:.1%}")
+    print(f"境界: 正解 {per(nb)} / 1000 文字, 位置まで一致 {b_ok / nb:.1%}, 外した {per(b_miss)}, 余計な境界 {per(b_extra)}")
     print(f"\n直す箇所のあるチャンク: {chunks_bad / chunks:.1%}")
     print(f"自動の修正 1 回は、手動の切り替え {manual / max(tot_fix, 1):.1f} 回分")
 
