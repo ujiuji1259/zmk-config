@@ -106,8 +106,10 @@ def main():
     word_fix = word_keys = 0
     gold_runs = bad_runs = 0
     b_ok = b_miss = b_extra = 0
+    sw_gold = sw_pred = sw_hit = 0
     for d in test:
         mode = None  # 手動の人のモード (最初の 1 回の切り替えは数えない)
+        g_prev = p_prev = None  # 切り替えの位置を比べるための直前の文字のラベル (チャンクをまたぐ)
         for ch in d["chunks"]:
             gold = [E if l == "E" else J for *_, l in ch]
             chars += len(gold)
@@ -134,6 +136,10 @@ def main():
             gold_runs += len(rs)
             bad_runs += sum(gold[a:b] != pred[a:b] for a, b in rs)
             ok, miss, extra = boundary_stats(gold, pred)
+            for g, q in zip(gold, pred):
+                gs, ps = g_prev is not None and g != g_prev, p_prev is not None and q != p_prev
+                sw_gold, sw_pred, sw_hit = sw_gold + gs, sw_pred + ps, sw_hit + (gs and ps and g == q)
+                g_prev, p_prev = g, q
             b_ok, b_miss, b_extra = b_ok + ok, b_miss + miss, b_extra + extra
             chunks_bad += bool(bad)
             for kind, L in bad:
@@ -155,6 +161,9 @@ def main():
     nb = b_ok + b_miss
     print(f"\n語 (同じラベルの連続): {per(gold_runs)} / 1000 文字, うち外れたもの {bad_runs / gold_runs:.1%}")
     print(f"境界: 正解 {per(nb)} / 1000 文字, 位置まで一致 {b_ok / nb:.1%}, 外した {per(b_miss)}, 余計な境界 {per(b_extra)}")
+    print(f"\n必要な切り替え (正解) {per(sw_gold)} / 1000 文字。100 回あたりの修正 {word_fix / sw_gold * 100:.1f} 回 (語ごと)")
+    print(f"自動の切り替え {per(sw_pred)} / 1000 文字。正しい位置・向き {sw_hit / sw_pred:.1%}, "
+          f"必要な切り替えのうち自動で当たった {sw_hit / sw_gold:.1%}")
     print(f"\n直す箇所のあるチャンク: {chunks_bad / chunks:.1%}")
     print(f"自動の修正 1 回は、手動の切り替え {manual / max(tot_fix, 1):.1f} 回分")
 
