@@ -10,6 +10,7 @@ uv run python eval_table.py   # ファームに載せる形 (量子化・枝刈�
 uv run python export.py       # 全記事で学習し src/romaji_guard/rg_model_data.c を生成 (続けて gen_dict.py も実行)
 uv run python gen_dict.py     # words.txt (英単語辞書) から rg_dict_data.c と tests/romaji_guard/golden.txt を生成。コーパス不要
 uv run python eval_dict.py    # 辞書のボーナスごとの精度・待ち文字数と、自作例文での判定
+uv run python eval_effort.py  # 人が直す回数と打鍵数 (手動で切り替える場合・かなのままの場合と比べる)
 make -C ../../tests/romaji_guard test   # C 実装が Python 実装と一致するか
 ```
 
