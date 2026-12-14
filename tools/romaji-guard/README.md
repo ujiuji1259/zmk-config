@@ -2,6 +2,8 @@
 
 ファーム (`src/romaji_guard/`) に載せる英語/ローマ字判定モデルを作る。
 
+評価結果 (精度・待ち時間・人が直す手間) は [EVALUATION.md](EVALUATION.md) にまとめてある。
+
 ```sh
 cd tools/romaji-guard
 uv run python fetch.py        # Qiita 公式 API v2 から最新 400 記事を取得 → data/articles.jsonl (リポジトリには入れない)
