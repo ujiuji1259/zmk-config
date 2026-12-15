@@ -3,7 +3,7 @@
 C 側 (src/romaji_guard/rg_hmm.c) はこのファイルのデコーダを整数演算のまま移植したもので、
 tests/ で同じ入力に対する出力が一致することを確認する。
 
-- 記号: 0=BOS, 1..26=a..z, 27='-', 28=EOS。5bit ずつ詰めてキーにする。
+- 記号: 0=BOS, 1..26=a..z, 27='-', 28=EOS, 29=SW (sw_sym のときの切り替え)。5bit ずつ詰めてキーにする。
 - コストは「-log 確率 × SCALE」を整数に丸めたもの (小さいほど良い)。
 - 言語モデルは Witten-Bell 補間をバックオフ形式に展開したもの:
   観測済みの (文脈, 文字) は補間後の確率をそのまま持ち、未観測なら文脈のバックオフ重みを足して文脈を1文字短くする。
@@ -12,7 +12,7 @@ tests/ で同じ入力に対する出力が一致することを確認する。
 import math
 from dataclasses import dataclass, field
 
-from hmm import BOS, EOS, LANGS, Model
+from hmm import BOS, EOS, LANGS, SW, Model
 
 SCALE = 8          # 1 nat = 8
 MAX_COST = 255     # 表の値は uint8
@@ -25,6 +25,8 @@ def sym(c: str) -> int:
         return 0
     if c == EOS:
         return 28
+    if c == SW:
+        return 29
     if c == "-":
         return 27
     return ord(c) - ord("a") + 1
@@ -82,6 +84,7 @@ class Tables:
     case: list[list[int]] = field(default_factory=list)    # [lang][upper]
     start: list[int] = field(default_factory=list)         # [lang]
     switch: int = 0
+    sw_sym: bool = False                                   # 切り替えを SW 記号で表すか (Model.sw_sym)
     trie: Trie = field(default_factory=lambda: Trie([]))   # 辞書 (空なら辞書なし)
     dict_bonus: int = 0                                    # 辞書の単語を打ち切ったときの 1 文字あたりのボーナス
     hold_depth: int = 3                                    # 辞書の単語の何文字目から確定を待つか
@@ -107,6 +110,7 @@ def build_tables(m: Model, min_count: int = 2) -> Tables:
         t.case.append([q(m.case[lang][1]), q(m.case[lang][0])])
         t.start.append(q(m.start[lang]))
     t.switch = q(m.switch_logp)
+    t.sw_sym = m.sw_sym
     return t
 
 
@@ -171,6 +175,12 @@ class Decoder:
                 return False
         return True
 
+    def _switch(self, lang: int, ctx, c: int, up: bool) -> int:
+        """lang の区間を ctx の後で終えて切り替え、相手の言語の区間を c で始めるコスト。"""
+        t = self.t
+        out, pad = (29, 29) if t.sw_sym else (28, 0)
+        return lm_cost(t, lang, ctx, out) + t.switch + self._emit(1 - lang, (pad, pad, pad), c, up)
+
     def _word_bonus(self, node: int, depth: int) -> int:
         return self.t.dict_bonus * depth if self.t.trie.terminal[node] else 0
 
@@ -181,13 +191,13 @@ class Decoder:
         """状態 li に今の文字 c で入る候補 (cost, ctx, node, depth, 前の状態) を、同点時に優先する順に返す。"""
         t, bE, bJ, bD = self.t, *self.beams
         shift = lambda b: (b.ctx[1], b.ctx[2], c)
-        bos = (0, 0, c)
+        bos = (29, 29, c) if t.sw_sym else (0, 0, c)  # 切り替えの後の区間の文脈
         out = []
         if li == E:
             if bE.cost < INF:
                 out.append((bE.cost + self._emit(E, bE.ctx, c, up), shift(bE), 0, 0, bE))
             if bJ.cost < INF:
-                out.append((bJ.cost + lm_cost(t, J, bJ.ctx, 28) + t.switch + self._emit(E, (0, 0, 0), c, up),
+                out.append((bJ.cost + self._switch(J, bJ.ctx, c, up),
                             bos, 0, 0, bJ))
             if self._ends_word(bD):  # 辞書の単語に続けて英語
                 out.append((bD.cost + self._emit(E, bD.ctx, c, up), shift(bD), 0, 0, bD))
@@ -195,10 +205,10 @@ class Decoder:
             if bJ.cost < INF:
                 out.append((bJ.cost + self._emit(J, bJ.ctx, c, up), shift(bJ), 0, 0, bJ))
             if bE.cost < INF:
-                out.append((bE.cost + lm_cost(t, E, bE.ctx, 28) + t.switch + self._emit(J, (0, 0, 0), c, up),
+                out.append((bE.cost + self._switch(E, bE.ctx, c, up),
                             bos, 0, 0, bE))
             if self._ends_word(bD):
-                out.append((bD.cost + lm_cost(t, E, bD.ctx, 28) + t.switch + self._emit(J, (0, 0, 0), c, up),
+                out.append((bD.cost + self._switch(E, bD.ctx, c, up),
                             bos, 0, 0, bD))
         else:
             trie = t.trie
@@ -216,8 +226,7 @@ class Decoder:
                 if bE.cost < INF:
                     out.append((bE.cost + self._emit(E, bE.ctx, c, up) - first, shift(bE), ch, 1, bE))
                 if bJ.cost < INF:
-                    out.append((bJ.cost + lm_cost(t, J, bJ.ctx, 28) + t.switch
-                                + self._emit(E, (0, 0, 0), c, up) - first, bos, ch, 1, bJ))
+                    out.append((bJ.cost + self._switch(J, bJ.ctx, c, up) - first, bos, ch, 1, bJ))
         return out
 
     def push(self, c: int, up: bool) -> list[int]:

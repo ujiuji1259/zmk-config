@@ -1,6 +1,6 @@
 """辞書 (words.txt) のボーナスごとに、テストデータでの精度・待ち文字数と、自作例文での判定を見る。
 
-    uv run python eval_dict.py
+    uv run python eval_dict.py [--quick] [--bonus 4,8,12,16] [--sw-sym]
 """
 
 import random
@@ -40,7 +40,8 @@ def main():
     train, test = flat(docs[:k1]), flat(docs[k2:])
     if "--quick" in sys.argv:
         test = test[:8000]
-    m = Model(n=4, switch_logp=-4.0, use_case=True).fit(train)
+    sw_sym = "--sw-sym" in sys.argv  # 切り替えを SW 記号で表すモデル (eval_effort.py の --sw-sym と同じ)
+    m = Model(n=4, switch_logp=-1.0 if sw_sym else -4.0, use_case=True, sw_sym=sw_sym).fit(train)
     t = build_tables(m, 3)
     words = load_words("words.txt")
     print(f"辞書 {len(words)} 語")

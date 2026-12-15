@@ -11,10 +11,11 @@
 直す打鍵数は、外れた区間を BS で消し、モードを変えて打ち直し、モードを戻す、として 2L + 2 (L は区間の文字数) で見積もる。
 英語が未確定のかなになった誤り (E→J) は F10 などでもっと安く直せることもあるので、向きごとにも数える。
 
-    uv run python eval_effort.py [--quick] [--no-dict] [--lower] [--no-case]
+    uv run python eval_effort.py [--quick] [--no-dict] [--lower] [--no-case] [--sw-sym]
 
 --lower は大文字を使わずに全部小文字で打った場合 (Shift の手がかりなし)。
 --no-case は大文字の手がかりを使わないモデルで判定する。
+--sw-sym は切り替えを SW 記号で表すモデル (切り替えやすさが前後の文字で変わる。Model.sw_sym) で判定する。
 """
 
 import random
@@ -29,6 +30,7 @@ from hmm import Model
 from table_model import N, Decoder, Trie, build_tables, load_words, sym
 
 E, J = 0, 1
+SW_SYM_LOGP = -1.0  # --sw-sym のときの切り替えの定数 (dev で 0〜-4 を比べて選んだ)
 
 
 def spans(gold, pred):
@@ -99,7 +101,8 @@ def main():
 
     # 実機の表 (rg_model_data.c) は全記事で学習しているので使わない。同じ設定で学習用の記事だけから作る
     use_case = "--no-case" not in sys.argv
-    m = Model(n=N, switch_logp=SWITCH_LOGP, use_case=use_case).fit([c for d in train for c in d["chunks"]])
+    sw_sym = "--sw-sym" in sys.argv
+    m = Model(n=N, switch_logp=SW_SYM_LOGP if sw_sym else SWITCH_LOGP, use_case=use_case, sw_sym=sw_sym).fit([c for d in train for c in d["chunks"]])
     t = build_tables(m, MIN_COUNT)
     if not use_case:
         t.case = [[0, 0], [0, 0]]  # build_tables は use_case を見ないので、大文字のコストをここで消す
