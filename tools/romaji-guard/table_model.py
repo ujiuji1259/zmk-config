@@ -85,6 +85,7 @@ class Tables:
     start: list[int] = field(default_factory=list)         # [lang]
     switch: int = 0
     sw_sym: bool = False                                   # 切り替えを SW 記号で表すか (Model.sw_sym)
+    prune_fixed: bool = False                              # ラベルを確定したら、それと矛盾するビームを捨てる
     trie: Trie = field(default_factory=lambda: Trie([]))   # 辞書 (空なら辞書なし)
     dict_bonus: int = 0                                    # 辞書の単語を打ち切ったときの 1 文字あたりのボーナス
     hold_depth: int = 3                                    # 辞書の単語の何文字目から確定を待つか
@@ -262,6 +263,10 @@ class Decoder:
         return (beam.labels >> (self.n - 1 - pos)) & 1
 
     def _fix(self, lab: int) -> int:
+        if self.t.prune_fixed:  # 確定と矛盾するビームが残ると、flush で確定済みの前半と継ぎはぎになる
+            for b in self.beams:
+                if b.cost < INF and self._label_at(b, self.nfixed) != lab:
+                    b.cost = INF
         self.fixed = ((self.fixed << 1) | lab) & 0xFFFFFFFF
         self.nfixed += 1
         return lab
