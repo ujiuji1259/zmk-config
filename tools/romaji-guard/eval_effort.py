@@ -11,7 +11,10 @@
 直す打鍵数は、外れた区間を BS で消し、モードを変えて打ち直し、モードを戻す、として 2L + 2 (L は区間の文字数) で見積もる。
 英語が未確定のかなになった誤り (E→J) は F10 などでもっと安く直せることもあるので、向きごとにも数える。
 
-    uv run python eval_effort.py [--quick] [--no-dict]
+    uv run python eval_effort.py [--quick] [--no-dict] [--lower] [--no-case]
+
+--lower は大文字を使わずに全部小文字で打った場合 (Shift の手がかりなし)。
+--no-case は大文字の手がかりを使わないモデルで判定する。
 """
 
 import random
@@ -20,8 +23,10 @@ from collections import Counter
 from pathlib import Path
 
 from eval import load_docs
-from gen_dict import DICT_BONUS, HOLD_DEPTH, MODEL_C, WORDS
-from table_model import Decoder, Trie, load_tables_c, load_words, sym
+from export import MIN_COUNT, SWITCH_LOGP
+from gen_dict import DICT_BONUS, HOLD_DEPTH, WORDS
+from hmm import Model
+from table_model import N, Decoder, Trie, build_tables, load_words, sym
 
 E, J = 0, 1
 
@@ -88,11 +93,16 @@ def switches(labels, mode):
 def main():
     docs = load_docs()
     random.Random(42).shuffle(docs)
-    test = docs[int(len(docs) * 0.8):]
+    train, test = docs[:int(len(docs) * 0.7)], docs[int(len(docs) * 0.8):]
     if "--quick" in sys.argv:
         test = test[:60]
 
-    t = load_tables_c(MODEL_C)
+    # 実機の表 (rg_model_data.c) は全記事で学習しているので使わない。同じ設定で学習用の記事だけから作る
+    use_case = "--no-case" not in sys.argv
+    m = Model(n=N, switch_logp=SWITCH_LOGP, use_case=use_case).fit([c for d in train for c in d["chunks"]])
+    t = build_tables(m, MIN_COUNT)
+    if not use_case:
+        t.case = [[0, 0], [0, 0]]  # build_tables は use_case を見ないので、大文字のコストをここで消す
     if "--no-dict" not in sys.argv:
         t.trie, t.dict_bonus, t.hold_depth = Trie(load_words(WORDS)), DICT_BONUS, HOLD_DEPTH
     dec = Decoder(t, 3, 48)
@@ -126,7 +136,7 @@ def main():
             dec.reset()
             pred = []
             for c, up, _ in ch:
-                pred += dec.push(sym(c), up)
+                pred += dec.push(sym(c), up and "--lower" not in sys.argv)
             pred += dec.flush()
             bad = spans(gold, pred)
             groups = run_fixes(gold, pred)
