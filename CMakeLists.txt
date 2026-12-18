@@ -8,5 +8,6 @@ if(CONFIG_ZMK_ROMAJI_GUARD)
     src/romaji_guard/rg_policy.c
     src/romaji_guard/rg_hmm.c
     src/romaji_guard/rg_model_data.c
+    src/romaji_guard/rg_dict_data.c
   )
 endif()

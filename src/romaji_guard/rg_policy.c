@@ -32,7 +32,7 @@ static void assign(struct rg_policy *p, const uint8_t *labs, int n) {
 }
 
 static void flush_decoder(struct rg_policy *p) {
-    uint8_t labs[8];
+    uint8_t labs[RG_WINDOW];
     int n = rg_decoder_flush(&p->dec, labs, sizeof(labs));
     assign(p, labs, n);
 }
@@ -80,7 +80,7 @@ void rg_policy_event(struct rg_policy *p, enum rg_ev_kind kind, uint8_t sym, boo
         if (p->manual) {
             p->labels[s] = LABEL_KEEP;
         } else {
-            uint8_t labs[8];
+            uint8_t labs[RG_WINDOW];
             int n = rg_decoder_push(&p->dec, sym, upper, labs, sizeof(labs));
             assign(p, labs, n);
         }
