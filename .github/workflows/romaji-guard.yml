@@ -1,0 +1,47 @@
+name: romaji-guard checks
+on:
+  push:
+    paths: ["src/**", "tests/**", "CMakeLists.txt", "Kconfig", "zephyr/**", "config/**", ".github/workflows/romaji-guard.yml"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    # デコーダ (Python 版と一致するか) と送信制御を PC 上でテストする
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make -C tests/romaji_guard test
+
+  listener-order:
+    # listener はリンク順に呼ばれる。romaji-guard が hid_listener より前にリンクされていないと、
+    # キーを預かる前に送信されてしまう (ファーム側でも起動時に確認して、ダメなら無効化する)
+    runs-on: ubuntu-latest
+    container:
+      image: zmkfirmware/zmk-build-arm:stable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: zmk-config
+      - name: west init / update
+        run: |
+          mkdir -p ws && cp -R zmk-config/config ws/config
+          cd ws && west init -l config && west update --fetch-opt=--filter=tree:0 && west zephyr-export
+      - name: build glove80_lh with romaji-guard
+        working-directory: ws
+        run: |
+          west build -s zmk/app -d build -b glove80_lh -- \
+            -DZMK_CONFIG="$PWD/config" -DZMK_EXTRA_MODULES="$GITHUB_WORKSPACE/zmk-config" \
+            -DCONFIG_ZMK_ROMAJI_GUARD=y
+      - name: check listener order
+        working-directory: ws
+        run: |
+          elf=$(ls build/zephyr/*.elf | grep -v _pre | head -1)
+          nm=$(ls /opt/zephyr-sdk*/arm-zephyr-eabi/bin/arm-zephyr-eabi-nm 2>/dev/null | head -1)
+          # zmk_event_sub_<listener><event> のアドレス順 = 呼ばれる順
+          subs=$(${nm:-nm} -n "$elf" | grep -E 'zmk_event_sub_.*zmk_keycode_state_changed$' | awk '{print $3}')
+          echo "$subs"
+          rg=$(echo "$subs" | grep -n 'zmk_event_sub_romaji_guard' | cut -d: -f1)
+          hid=$(echo "$subs" | grep -n 'zmk_event_sub_hid_listener' | cut -d: -f1)
+          echo "romaji_guard=$rg hid_listener=$hid"
+          test -n "$rg" && test -n "$hid" && test "$rg" -lt "$hid"

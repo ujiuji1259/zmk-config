@@ -1,2 +1,6 @@
 
 .zmk/
+tools/romaji-guard/data
+__pycache__/
+tests/romaji_guard/test_hmm
+tests/romaji_guard/test_policy

@@ -1,0 +1,27 @@
+config ZMK_ROMAJI_GUARD
+    bool "打鍵列から英語/ローマ字を判定して IME のかな/英数を自動で切り替える"
+    depends on !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+
+if ZMK_ROMAJI_GUARD
+
+config ZMK_ROMAJI_GUARD_ENABLED_AT_BOOT
+    bool "最初の起動時にオンにする (以後は &rg で切り替えた状態を保存して引き継ぐ)"
+    default y
+
+config ZMK_ROMAJI_GUARD_MAX_LAG
+    int "判定が確定するまでに待つ最大文字数"
+    default 3
+
+config ZMK_ROMAJI_GUARD_MARGIN
+    int "早期確定のコスト差 (1 nat = 8)。大きいほど慎重 (待つ) になる。負なら早期確定しない"
+    default 48
+
+config ZMK_ROMAJI_GUARD_HOLD_TIMEOUT_MS
+    int "判定待ちのまま次の打鍵が来なければ、この時間で確定して流す (ms)"
+    default 300
+
+config ZMK_ROMAJI_GUARD_IDLE_MS
+    int "この時間打鍵がなければ文脈を切る (ms)"
+    default 2000
+
+endif
