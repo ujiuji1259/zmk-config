@@ -10,6 +10,7 @@ import math
 from collections import defaultdict
 
 BOS, EOS = "^", "$"
+SW = ">"  # sw_sym=True のとき: 切り替えで終わる区間の終わり / 切り替えで始まる区間の前の文脈
 LANGS = ("E", "J")
 
 
@@ -19,9 +20,11 @@ class CharNgram:
         self.counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
         self.vocab: set[str] = set()
 
-    def fit(self, segments: list[str]) -> "CharNgram":
+    def fit(self, segments: list[str | tuple[str, str, str]]) -> "CharNgram":
+        """segments は文字列か (前の文脈の記号, 区間, 終わりの記号)。文字列なら BOS ... EOS。"""
         for seg in segments:
-            s = BOS * (self.n - 1) + seg + EOS
+            pre, seg, end = seg if isinstance(seg, tuple) else (BOS, seg, EOS)
+            s = pre * (self.n - 1) + seg + end
             for i in range(self.n - 1, len(s)):
                 self.vocab.add(s[i])
                 for k in range(self.n):  # 長さ 0..n-1 の履歴すべてで数える
@@ -51,24 +54,26 @@ class CharNgram:
 
 
 class Model:
-    def __init__(self, n: int = 4, switch_logp: float = -6.0, use_case: bool = True):
-        self.n, self.switch_logp, self.use_case = n, switch_logp, use_case
+    def __init__(self, n: int = 4, switch_logp: float = -6.0, use_case: bool = True, sw_sym: bool = False):
+        """sw_sym: 区間の終わりを「切り替え (SW)」と「チャンクの終わり (EOS)」で分け、切り替えの後の区間は
+        SW を文脈にして始める。切り替えやすさが前後の文字で変わる (表を使うデコーダだけが対応)。"""
+        self.n, self.switch_logp, self.use_case, self.sw_sym = n, switch_logp, use_case, sw_sym
 
     def fit(self, chunks: list[list[tuple[str, bool, str]]]) -> "Model":
         segs = {"E": [], "J": []}
         upper = {"E": [1, 2], "J": [1, 2]}  # [upper 数, 全体] (加算スムージング)
         for ch in chunks:
-            cur, lab = "", None
+            cur, lab, pre = "", None, BOS
             for c, up, l in ch:
                 upper[l][0] += up
                 upper[l][1] += 1
                 if l != lab and cur:
-                    segs[lab].append(cur)
-                    cur = ""
+                    segs[lab].append((pre, cur, SW) if self.sw_sym else cur)
+                    cur, pre = "", SW
                 cur += c
                 lab = l
             if cur:
-                segs[lab].append(cur)
+                segs[lab].append((pre, cur, EOS) if self.sw_sym else cur)
         self.lm = {l: CharNgram(self.n).fit(segs[l]) for l in LANGS}
         self.case = {l: (math.log(upper[l][0] / upper[l][1]), math.log(1 - upper[l][0] / upper[l][1]))
                      for l in LANGS}

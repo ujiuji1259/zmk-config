@@ -13,7 +13,7 @@
 
 #include "rg_hmm.h"
 
-#define RG_QUEUE_LEN 32
+#define RG_QUEUE_LEN 64 /* 辞書の単語の途中は長く待つので、押下と離上を合わせて余裕を持たせる */
 
 enum rg_ev_kind {
     RG_EV_ALPHA,     /* 英字・'-' の押下。HMM で判定する */

@@ -1,7 +1,7 @@
 name: romaji-guard checks
 on:
   push:
-    paths: ["src/**", "tests/**", "CMakeLists.txt", "Kconfig", "zephyr/**", "config/**", ".github/workflows/romaji-guard.yml"]
+    paths: ["src/**", "tests/**", "tools/romaji-guard/**", "CMakeLists.txt", "Kconfig", "zephyr/**", "config/**", ".github/workflows/romaji-guard.yml"]
   pull_request:
   workflow_dispatch:
 
@@ -11,6 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 辞書・ゴールデンデータが words.txt と表から生成したものと一致するか
+        run: python tools/romaji-guard/gen_dict.py --check
       - run: make -C tests/romaji_guard test
 
   listener-order:
